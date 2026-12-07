@@ -19,6 +19,7 @@ from radar.llm import (
     Extraction,
     LlmError,
     LlmExtractor,
+    LlmUnavailableError,
     Usage,
     apply_extraction,
     build_prompt,
@@ -306,12 +307,13 @@ def test_anthropic_client_raises_on_missing_output(stop: str, parsed: Any) -> No
         AnthropicClient(LlmConfig(), sdk=_sdk(stop, parsed)).extract("s", "p")
 
 
-def test_make_client_without_credentials_disables_step(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_make_client_without_credentials_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     def no_key(**kwargs: Any) -> Any:
         raise anthropic.AnthropicError("no credentials")
 
     monkeypatch.setattr(anthropic, "Anthropic", no_key)
-    assert make_client(LlmConfig()) is None
+    with pytest.raises(LlmUnavailableError):
+        make_client(LlmConfig(backend="api"))
 
 
 # --- pipeline -------------------------------------------------------------------------

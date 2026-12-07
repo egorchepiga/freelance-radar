@@ -18,7 +18,14 @@ from radar.config import Config, GmailSource, SourceConfig
 from radar.filters import FilterState, LeadFilter, dedupe_key
 from radar.fx import FxProvider, Rates
 from radar.http import Fetcher, FetchError, PoliteClient
-from radar.llm import LlmClient, LlmExtractor, LlmStats, make_client
+from radar.llm import (
+    BatchLlmClient,
+    LlmClient,
+    LlmExtractor,
+    LlmStats,
+    LlmUnavailableError,
+    make_client,
+)
 from radar.models import Lead, RawLead, Score, ScoredLead
 from radar.normalize import normalize
 from radar.score import Scorer
@@ -127,7 +134,7 @@ def run(
     fixtures: Path | None = None,
     now: datetime | None = None,
     use_llm: bool = True,
-    llm_client: LlmClient | None = None,
+    llm_client: LlmClient | BatchLlmClient | None = None,
 ) -> RunResult:
     manifest = load_manifest(fixtures) if fixtures else None
     if now is None:
@@ -185,7 +192,11 @@ def run(
             # Dry runs and fixture runs never spend tokens unless a client is injected.
             llm = llm_client
             if llm is None and not dry_run and fixtures is None:
-                llm = make_client(cfg.llm)
+                try:
+                    llm = make_client(cfg.llm)
+                except LlmUnavailableError as exc:
+                    log.warning("llm: %s", exc)
+                    result.warnings.append(f"llm: unavailable ({exc}), regex values only")
             extractor = LlmExtractor(cfg, llm, store, rates, now=now, allow_calls=not dry_run)
             # Best regex score first, so a tight budget goes to the leads that matter.
             ranked = sorted(passed, key=lambda item: scorer.score(item).total, reverse=True)

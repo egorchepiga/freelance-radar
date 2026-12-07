@@ -202,10 +202,19 @@ class TelegramConfig(_Strict):
 
 
 class LlmConfig(_Strict):
-    """Optional extraction step. The key comes from ANTHROPIC_API_KEY."""
+    """Optional extraction step.
+
+    ``claude_code``: the local ``claude`` CLI on your subscription login, one call per
+    run for all pending leads. ``api``: the Anthropic API with ANTHROPIC_API_KEY, one
+    call per lead.
+    """
 
     enabled: bool = False
+    backend: Literal["claude_code", "api"] = "claude_code"
     model: str = "claude-haiku-5-5"
+    claude_command: str = "claude"
+    effort: Literal["low", "medium", "high"] | None = "low"
+    cli_timeout_s: float = Field(default=600.0, ge=30.0)
     # Input + output tokens per calendar day (config timezone), across runs.
     daily_token_limit: int = Field(default=200_000, ge=0)
     max_leads_per_run: int = Field(default=30, ge=0)

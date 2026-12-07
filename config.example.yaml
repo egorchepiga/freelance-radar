@@ -5,7 +5,7 @@
 #   RADAR_USER_AGENT                              - overrides http.user_agent (put your contact here)
 #   RADAR_DB_PATH                                 - overrides database
 #   RADAR_IMAP_USER, RADAR_IMAP_PASSWORD          - Gmail address and app password (IMAP, read-only)
-#   ANTHROPIC_API_KEY                             - optional LLM extraction (llm.enabled)
+#   ANTHROPIC_API_KEY                             - only for llm.backend: api
 #   RADAR_LLM_MODEL                               - overrides llm.model
 
 timezone: Europe/Athens
@@ -219,13 +219,21 @@ telegram:
 # hours, format, stack) plus a one-line "why it fits". It never drops or ranks a lead.
 llm:
   enabled: false
+  # claude_code: the local `claude` CLI on your subscription login (`claude` logged in,
+  #              or CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`); one call per run
+  #              for all pending leads, no tools, no MCP, no settings.
+  # api:         the Anthropic API with ANTHROPIC_API_KEY; one call per lead.
+  backend: claude_code
   model: claude-haiku-5-5        # RADAR_LLM_MODEL overrides
+  claude_command: claude         # path to the CLI if it is not on PATH
+  effort: low                    # extraction needs little thinking
+  cli_timeout_s: 600
   daily_token_limit: 200000      # input + output tokens per day; above it: regex only
   max_leads_per_run: 30          # only leads that passed the filters, best first
   max_input_chars: 6000
-  max_output_tokens: 1024
-  price_input_per_mtok: 0.10     # USD per million tokens, for the cost stored in `runs`
-  price_output_per_mtok: 0.50
+  max_output_tokens: 1024        # api backend only
+  price_input_per_mtok: 0.10     # api backend: USD per million tokens for `runs`
+  price_output_per_mtok: 0.50    # (the CLI reports its own API-equivalent cost)
 
 # Reply drafts (Telegram "draft" button, `radar draft <id>`). Nothing is ever sent:
 # the text is for you to edit and post by hand. Every line here must be true.

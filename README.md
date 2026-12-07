@@ -75,6 +75,7 @@ flowchart LR
 | `radar/score.py` | Deterministic scoring, weights from config, per-criterion notes |
 | `radar/store.py` | SQLite with WAL and `busy_timeout` so a CronJob and a bot can share one file |
 | `radar/llm.py` | Optional extraction of rate, hours, format, stack and a one-line "why it fits" as strict JSON; cache, daily budget, regex fallback |
+| `radar/llm_cli.py` | LLM backend on the local `claude` CLI: all pending leads in one isolated call |
 | `radar/drafts.py` | Reply drafts from a Jinja template, under 120 words |
 | `radar/trends.py` | Weekly "skills clients ask for that are not in your stack" |
 | `radar/digest.py` | Plain-text digest; Telegram summary plus one message per lead with status buttons |
@@ -180,11 +181,24 @@ which is worse for an unattended job than a revocable app password.
 
 ## LLM extraction (optional)
 
-Turned on with `llm.enabled: true` and `ANTHROPIC_API_KEY`; the model is
-`claude-haiku-5-5` unless `RADAR_LLM_MODEL` says otherwise. For each lead that passed
-the filters, best regex score first, it returns strict JSON
-(see `radar.llm.Extraction`): rate, currency, period, hours, format, stack, remote,
-and one line on why the lead fits. Values only fill what the regexes left empty, the
+Turned on with `llm.enabled: true`; the model is `claude-haiku-5-5` unless
+`RADAR_LLM_MODEL` says otherwise. For the leads that passed the filters, best regex
+score first, it returns strict JSON (see `radar.llm.Extraction`): rate, currency,
+period, hours, format, stack, remote, and one line on why the lead fits.
+
+Two backends:
+
+| `llm.backend` | How | Credentials |
+|---|---|---|
+| `claude_code` (default) | The local [Claude Code](https://code.claude.com) CLI, `claude -p --json-schema`, **one call per run** with every pending lead, so the CLI's fixed overhead is paid once | Your own `claude` login, or `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` |
+| `api` | The Anthropic API through the official SDK, one call per lead | `ANTHROPIC_API_KEY` |
+
+The CLI call is isolated because posting text is untrusted: `--tools ""` and
+`--strict-mcp-config` (no tools, no MCP servers), `--setting-sources ""` (no
+settings, hooks or plugins), `--no-session-persistence`, an empty temporary working
+directory, and an environment without the radar's `RADAR_*` secrets or
+`ANTHROPIC_API_KEY`. The container image does not ship the CLI: use this backend
+where Claude Code is installed, or the `api` backend in Kubernetes. Values only fill what the regexes left empty, the
 filters run again (a rate the LLM found can still be below the floor), and the
 deterministic scorer ranks the result.
 
@@ -194,7 +208,9 @@ deterministic scorer ranks the result.
   when the API fails, leads simply keep their regex values and the digest footer
   says so. Dry runs never call the API.
 * Tokens and cost of every run are stored in `runs` (`llm_tokens_in`,
-  `llm_tokens_out`, `llm_cost_usd`; prices per million tokens are in the config).
+  `llm_tokens_out`, `llm_cost_usd`). For `claude_code` the cost is the
+  API-equivalent figure the CLI reports; for `api` it comes from the prices in the
+  config.
 
 ## Reply drafts
 
@@ -250,8 +266,8 @@ uv run radar bot
 ```
 
 Secrets are read from the environment only: `RADAR_TELEGRAM_TOKEN`,
-`RADAR_TELEGRAM_CHAT_ID`, `RADAR_IMAP_USER`, `RADAR_IMAP_PASSWORD` and, for the
-LLM step, `ANTHROPIC_API_KEY`. `config.yaml` and `.env` are git-ignored. The bot
+`RADAR_TELEGRAM_CHAT_ID`, `RADAR_IMAP_USER`, `RADAR_IMAP_PASSWORD` and, only for
+`llm.backend: api`, `ANTHROPIC_API_KEY`. `config.yaml` and `.env` are git-ignored. The bot
 only ever writes to the configured chat.
 
 ### Container
