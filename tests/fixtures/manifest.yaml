@@ -1,0 +1,12 @@
+# Saved, anonymized responses used by tests and by `radar run --dry-run --fixtures`.
+# Markup and field names are copied from live responses captured on the date
+# below; every job, company, person and link in them is invented.
+captured_at: "2026-12-07T09:00:00+00:00"
+fx: ecb.xml
+sources:
+  remoteok: remoteok.json
+  weworkremotely: wwr.rss
+  web3career: web3career.html
+  cryptojobslist: cryptojobslist.rss
+  habr: habr.rss
+  tg-devopssre-jobs: telegram.html

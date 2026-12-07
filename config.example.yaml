@@ -1,0 +1,196 @@
+# freelance-radar configuration.
+#
+# Copy to config.yaml (git-ignored) and adjust. Secrets never go here:
+#   RADAR_TELEGRAM_TOKEN, RADAR_TELEGRAM_CHAT_ID  - Telegram bot and your chat
+#   RADAR_USER_AGENT                              - overrides http.user_agent (put your contact here)
+#   RADAR_DB_PATH                                 - overrides database
+#   RADAR_LLM_MODEL                               - phase 2, LLM extraction
+
+timezone: Europe/Athens
+# How far back a run looks. Leads seen in earlier runs are dropped as duplicates,
+# so a wide window costs nothing after the first run.
+lookback_hours: 168
+database: data/radar.db
+
+http:
+  # Be honest about who you are; boards ask for a way to contact the operator.
+  user_agent: "freelance-radar/0.1 (+https://github.com/your-account/freelance-radar; contact: you@example.com)"
+  min_interval_s: 2.0          # per host; the code refuses anything below 2 s
+  timeout_s: 20
+  retries: 2
+  respect_robots: true
+
+sources:
+  - name: remoteok
+    type: remoteok
+    url: https://remoteok.com/api?tag=devops
+  - name: weworkremotely
+    type: wwr
+    url: https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss
+  - name: web3career
+    type: web3career
+    url: https://web3.career/devops+remote-jobs
+  - name: cryptojobslist
+    type: cryptojobslist
+    url: https://api.cryptojobslist.com/jobs.rss   # all categories, no dates; pages are behind a bot challenge
+  - name: habr
+    type: habr
+    url: https://career.habr.com/vacancies/rss?q=devops&remote=true&type=all
+  - name: tg-devopssre-jobs
+    type: telegram_web
+    channel: DevOpsSRE_Jobs
+    require_hashtag: "#вакансия"
+
+fx:
+  url: https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml
+  cache_path: data/fx.json     # RADAR_FX_CACHE_PATH overrides; the image sets /data/fx.json
+  ttl_hours: 24
+
+filters:
+  floor_eur_per_hour: 35
+
+  # On topic if the title has one of these, or the text has 2+ strong stack hits.
+  topic_title_keywords:
+    - DevOps
+    - DevSecOps
+    - SRE
+    - Site Reliability
+    - Platform
+    - Infrastructure
+    - Infra
+    - Kubernetes
+    - K8s
+    - K3S
+    - Cloud Engineer
+    - Cloud Architect
+    - Sysadmin
+    - System Administrator
+    - Systems Engineer
+    - Linux
+    - MLOps
+    - Reliability
+    - DevOps-инженер
+    - Системный администратор
+    - Администратор Linux
+  topic_text_min_strong_hits: 2
+  ai_training_keywords:
+    - AI training
+    - AI trainer
+    - RLHF
+    - LLM evaluation
+    - coding expert
+
+  # --- sanctions (Council Regulation 833/2014, art. 5n): dropped before scoring
+  rub_markers: ["₽", "RUB", "руб", "рублей", "рубля", "на руки"]
+  ru_domains: [".ru", ".su", ".рф", ".xn--p1ai"]
+  ru_entity_markers:
+    - ООО
+    - ОАО
+    - ПАО
+    - ЗАО
+    - ИП
+    - ТК РФ
+    - РФ
+    - Россия
+    - Москва
+    - Санкт-Петербург
+    - аккредитованная IT-компания
+    - аккредитованной IT-компании
+    - Сколково
+    - ЦФТ            # Russian core-banking platform: the client is a Russian bank
+    - 1С             # Russian ERP ecosystem
+    - Сбербанк
+    - Тинькофф
+    - Т-Банк
+    - ВТБ
+    - Альфа-Банк
+    - Газпромбанк
+    - Sberbank
+    - Tinkoff
+    - Russia-based
+    - Russian company
+
+  # --- flags (never drop)
+  telco_markers:
+    - telecom
+    - telco
+    - telecommunications
+    - mobile operator
+    - network operator
+    - 5G core
+    - OSS/BSS
+    - Telekom
+    - T-Mobile
+    - Vodafone
+    - Orange
+    - Telefónica
+    - Telefonica
+    - Swisscom
+    - KPN
+    - Telenor
+    - Telia
+    - Proximus
+    - Ericsson
+    - Nokia
+    - Huawei
+    - ZTE
+    - Ciena
+  oncall_markers: ["24/7", "24x7", "on-call", "on call", "pager duty", "дежурств"]
+  crypto_markers: [crypto, web3, blockchain, DeFi, DAO, NFT, stablecoin, крипто, блокчейн]
+  crypto_unclear_markers: [DAO, stealth, anonymous, anon, pseudonymous, undisclosed, confidential]
+  part_time_hint_markers:
+    - part-time considered
+    - part time considered
+    - open to part-time
+    - part-time possible
+    - fractional
+    - flexible hours
+    - contractors welcome
+    - open to contractors
+    - частичная занятость возможна
+
+  # Remote jobs restricted to a region are kept only if the region matches.
+  # Leave empty to disable the check.
+  allowed_regions: [Anywhere, Worldwide, Global, Europe, EU, EMEA, European, Greece, Athens, CET, EET]
+
+scoring:
+  weights: {rate: 40, stack: 30, format: 15, freshness: 10, client: 5}
+  rate:
+    floor: 35          # €/h that scores 0
+    ceiling: 70        # €/h that scores the full weight
+    unknown_points: 15
+    fixed_floor_eur: 300
+    fixed_ceiling_eur: 3000
+  stack:
+    # "A|B" = one skill with aliases; the first name is shown in the digest.
+    strong: ["Kubernetes|K8s", K3S, Rancher, "Salt|SaltStack", SUSE, HAProxy, "on-prem|on-premise|on-premises|bare metal", "edge computing|edge sites|edge clusters|at the edge"]
+    medium: [Helm, "GitLab CI|GitLab", Ansible, Linux, Docker, Terraform, Prometheus, ArgoCD]
+    weak: [AWS, Azure, GCP]
+    strong_points: 10
+    medium_points: 4
+    weak_points: 1
+  format:
+    max_part_time_hours: 20
+    part_time: 15
+    part_time_over_hours: 8
+    project: 10
+    full_time: 3
+    unknown: 5
+  freshness: {within_24h: 10, within_48h: 5, older: 0, unknown: 0}
+  client:
+    named_company: 2
+    verified: 2
+    concrete_scope: 1
+    concrete_scope_min_chars: 600
+
+digest:
+  top_n: 10
+  dropped_examples_per_reason: 3
+
+telegram:
+  enabled: false       # token and chat id come from the environment
+
+llm:
+  enabled: false       # phase 2
+  model: claude-haiku-5-5
+  daily_token_limit: 200000

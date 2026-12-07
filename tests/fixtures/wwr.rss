@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss">
+  <channel>
+    <title>We Work Remotely: DevOps and Sysadmin Jobs</title>
+    <link>https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss</link>
+    <description>We Work Remotely: DevOps and Sysadmin Jobs</description>
+    <language>en-US</language>
+    <ttl>60</ttl>
+    <item>
+      <title>Fjord Data: Freelance Kubernetes Consultant</title>
+      <region>Europe Only</region>
+      <country>🇳🇴 Norway</country>
+      <state></state>
+      <skills>Kubernetes, Salt, Ansible, and Linux</skills>
+      <category>DevOps and Sysadmin</category>
+      <type>Contract</type>
+      <description>
+&lt;p&gt;
+  &lt;strong&gt;Headquarters:&lt;/strong&gt; Remote, Norway
+&lt;/p&gt;
+
+&lt;p&gt;Ongoing freelance retainer, about 10 h/week. Rate €90/hour.&lt;/p&gt;
+&lt;p&gt;We operate Kubernetes on-prem in two data centres, configured with Salt and Ansible on Linux. We need someone to keep upgrades boring and document what they change.&lt;/p&gt;
+      </description>
+      <pubDate>Sun, 06 Dec 2026 15:00:00 +0000</pubDate>
+      <expires_at>Tue, 05 Jan 2027 15:00:00 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/fjord-data-freelance-kubernetes-consultant</guid>
+      <link>https://weworkremotely.com/remote-jobs/fjord-data-freelance-kubernetes-consultant?utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=remote-devops-sysadmin-jobs</link>
+    </item>
+    <item>
+      <title>Bluewave Telecom: Platform Engineer (Contract)</title>
+      <region>Anywhere in the World</region>
+      <country></country>
+      <state></state>
+      <skills>Kubernetes, Helm, and Ansible</skills>
+      <category>DevOps and Sysadmin</category>
+      <type>Contract</type>
+      <description>
+&lt;p&gt;Bluewave is a European mobile operator. Our 5G core runs on Kubernetes.&lt;/p&gt;
+&lt;p&gt;Part-time contract, 20 hours/week, $55/hour. Helm, Ansible, Kubernetes.&lt;/p&gt;
+      </description>
+      <pubDate>Sat, 05 Dec 2026 12:00:00 +0000</pubDate>
+      <expires_at>Mon, 04 Jan 2027 12:00:00 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/bluewave-telecom-platform-engineer-contract</guid>
+      <link>https://weworkremotely.com/remote-jobs/bluewave-telecom-platform-engineer-contract?utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=remote-devops-sysadmin-jobs</link>
+    </item>
+    <item>
+      <title>Pixel Forge: Junior DevOps Engineer</title>
+      <region>Anywhere in the World</region>
+      <country></country>
+      <state></state>
+      <skills>Docker and Linux</skills>
+      <category>DevOps and Sysadmin</category>
+      <type>Contract</type>
+      <description>
+&lt;p&gt;Part-time contract helping our small team with Docker and Linux servers. $25/hour.&lt;/p&gt;
+      </description>
+      <pubDate>Sun, 06 Dec 2026 09:00:00 +0000</pubDate>
+      <expires_at>Tue, 05 Jan 2027 09:00:00 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/pixel-forge-junior-devops-engineer</guid>
+      <link>https://weworkremotely.com/remote-jobs/pixel-forge-junior-devops-engineer?utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=remote-devops-sysadmin-jobs</link>
+    </item>
+    <item>
+      <title>Copperline: DevOps Engineer</title>
+      <region>Europe Only</region>
+      <country>🇩🇪 Germany</country>
+      <state></state>
+      <skills>Docker, Linux, GitLab CI, and AWS</skills>
+      <category>DevOps and Sysadmin</category>
+      <type>Full-Time</type>
+      <description>
+&lt;p&gt;Full-time preferred, part-time considered. Docker, Linux, GitLab CI and AWS.&lt;/p&gt;
+&lt;p&gt;Salary €70,000 - €85,000 per year.&lt;/p&gt;
+      </description>
+      <pubDate>Sun, 06 Dec 2026 06:00:00 +0000</pubDate>
+      <expires_at>Tue, 05 Jan 2027 06:00:00 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/copperline-devops-engineer</guid>
+      <link>https://weworkremotely.com/remote-jobs/copperline-devops-engineer?utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=remote-devops-sysadmin-jobs</link>
+    </item>
+    <item>
+      <title>Granite Labs: Senior Platform Engineer</title>
+      <region>USA Only</region>
+      <country>🇺🇸 United States</country>
+      <state></state>
+      <skills>Kubernetes and Terraform</skills>
+      <category>DevOps and Sysadmin</category>
+      <type>Full-Time</type>
+      <description>
+&lt;p&gt;Full-time. Must be based in the United States. Kubernetes, Terraform.&lt;/p&gt;
+      </description>
+      <pubDate>Sat, 05 Dec 2026 18:00:00 +0000</pubDate>
+      <expires_at>Mon, 04 Jan 2027 18:00:00 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/granite-labs-senior-platform-engineer</guid>
+      <link>https://weworkremotely.com/remote-jobs/granite-labs-senior-platform-engineer?utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=remote-devops-sysadmin-jobs</link>
+    </item>
+  </channel>
+</rss>

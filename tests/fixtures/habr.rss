@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Вакансии — Хабр Карьера</title>
+    <description>Вакансии — Хабр Карьера</description>
+    <link>https://career.habr.com/vacancies/rss</link>
+    <language>ru</language>
+    <item>
+      <title>Требуется «DevOps-инженер (Kubernetes)» (от 250 000 до 300 000 ₽)</title>
+      <description>Компания «Ромашка Софт» ищет хорошего специалиста на вакансию «DevOps-инженер (Kubernetes)». Полный рабочий день. Можно удалённо. Требуемые навыки: #Kubernetes, #Helm, #GitLab, #Linux.</description>
+      <pubDate>Sun, 06 Dec 2026 14:00:00 +0300</pubDate>
+      <author>Ромашка Софт</author>
+      <link>https://career.habr.com/vacancies/9000000001</link>
+      <guid isPermaLink="false">9000000001</guid>
+    </item>
+    <item>
+      <title>Требуется «SRE / DevOps Engineer»</title>
+      <description>Компания «Example Systems» ищет хорошего специалиста на вакансию «SRE / DevOps Engineer». Неполный рабочий день. Можно удалённо. Сайт компании: example-company.ru. Требуемые навыки: #Kubernetes, #Ansible, #Prometheus.</description>
+      <pubDate>Sun, 06 Dec 2026 11:00:00 +0300</pubDate>
+      <author>Example Systems</author>
+      <link>https://career.habr.com/vacancies/9000000002</link>
+      <guid isPermaLink="false">9000000002</guid>
+    </item>
+    <item>
+      <title>Требуется «Platform Engineer, part-time»</title>
+      <description>Компания «Baltic Cloud OÜ» ищет хорошего специалиста на вакансию «Platform Engineer, part-time». Неполный рабочий день. Можно удалённо. Компания зарегистрирована в Эстонии, оплата 50 €/час по договору B2B. Требуемые навыки: #Kubernetes, #Rancher, #Ansible, #Linux.</description>
+      <pubDate>Mon, 07 Dec 2026 09:30:00 +0300</pubDate>
+      <author>Baltic Cloud OÜ</author>
+      <link>https://career.habr.com/vacancies/9000000003</link>
+      <guid isPermaLink="false">9000000003</guid>
+    </item>
+  </channel>
+</rss>

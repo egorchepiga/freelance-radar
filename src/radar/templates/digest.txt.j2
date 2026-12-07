@@ -1,0 +1,43 @@
+freelance-radar · {{ when }} {{ tz }}{% if result.dry_run %} · DRY RUN, nothing saved or sent{% endif %}
+
+collected {{ result.collected }} · passed {{ result.scored|length }} · dropped {{ result.dropped|length }}
+
+{% if top %}
+TOP {{ top|length }}
+{% for item in top %}
+{% set lead = item.lead %}
+{% set b = item.score.breakdown %}
+{{ "%2d"|format(loop.index) }}. [{{ "%3.0f"|format(item.score.total) }}] {{ lead.title }} — {{ lead.company or "company n/a" }}
+     {{ lead|rate }} · {{ lead|fmt }} · {{ lead|remote }} · {{ lead.source }} · id {{ lead.short_id }}
+     rate {{ b.rate.points }}/{{ b.rate.max_points|int }} ({{ b.rate.note }}) · stack {{ b.stack.points }}/{{ b.stack.max_points|int }} ({{ b.stack.note }})
+     format {{ b.format.points }}/{{ b.format.max_points|int }} ({{ b.format.note }}) · fresh {{ b.freshness.points }}/{{ b.freshness.max_points|int }} ({{ b.freshness.note }}) · client {{ b.client.points }}/{{ b.client.max_points|int }} ({{ b.client.note }})
+{% if lead.flags %}
+     ⚑ {% for f in lead.flags %}{{ f.value }} ({{ lead.flag_details.get(f.value, "") }}){% if not loop.last %} · {% endif %}{% endfor %}
+
+{% endif %}
+     {{ lead.url or "no link" }}
+
+{% endfor %}
+{% else %}
+No leads passed the filters.
+
+{% endif %}
+{% if groups %}
+DROPPED BEFORE SCORING
+{% for g in groups %}
+  {{ "%-15s"|format(g.reason.value) }} {{ "%3d"|format(g.count) }}
+{% for lead in g.examples %}
+      - {{ lead.title }} — {{ lead.company or "n/a" }} ({{ lead.source }}): {{ lead.drop_detail }}
+{% endfor %}
+{% endfor %}
+
+{% endif %}
+SOURCES
+{% for s in result.sources %}
+{{ "  ✗" if s.error else "  ✓" }} {{ "%-20s"|format(s.name) }} {{ ("FAILED: " ~ s.error) if s.error else (s.count ~ " leads") }}
+{% endfor %}
+{% for w in result.warnings %}
+  ! {{ w }}
+{% endfor %}
+
+Links point to the original postings (Remote OK, We Work Remotely, web3.career, cryptojobslist, Habr Career, Telegram).

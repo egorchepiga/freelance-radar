@@ -1,0 +1,77 @@
+[project]
+name = "freelance-radar"
+version = "0.1.0"
+description = "Collects, filters and ranks freelance DevOps leads from public job boards. Read-only by design."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "George Chepiga" }]
+requires-python = ">=3.12,<3.13"
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "Typing :: Typed",
+]
+dependencies = [
+    "feedparser>=6.0.11",
+    "httpx>=0.28",
+    "jinja2>=3.1",
+    "pydantic>=2.9",
+    "pyyaml>=6.0.2",
+    "selectolax>=0.3.27",
+    "tzdata>=2026.6",
+]
+
+[project.scripts]
+radar = "radar.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-socket>=0.7",
+    "ruff>=0.8",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.10"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "radar"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "SIM", "RUF", "N", "S", "PTH", "DTZ", "C4", "PIE", "RET", "TID",
+]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # Cyrillic text in keyword lists is intentional
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src/radar", "tests"]
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["feedparser", "feedparser.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --disable-socket"

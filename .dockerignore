@@ -1,0 +1,42 @@
+# Only pyproject.toml, uv.lock, README.md, LICENSE and src/ are needed to build.
+
+# VCS and editor state
+.git
+.gitignore
+.gitattributes
+.github
+.idea
+.vscode
+.claude
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local environments and caches
+.venv
+**/__pycache__
+**/*.py[cod]
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+dist
+build
+**/*.egg-info
+
+# Runtime data and local config / secrets: never baked into the image
+data/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+config.yaml
+.env
+.env.*
+**/*.key
+**/*.pem
+
+# Not needed at runtime
+tests/
+Dockerfile
+.dockerignore
