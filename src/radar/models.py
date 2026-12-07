@@ -135,6 +135,12 @@ class Lead(BaseModel):
     flag_details: dict[str, str] = Field(default_factory=dict)
     drop_reason: DropReason | None = None
     drop_detail: str | None = None
+    # Filled by the optional LLM step (radar.llm); never used to drop a lead.
+    llm_model: str | None = None
+    llm_stack: list[str] = Field(default_factory=list)
+    why_fit: str | None = None
+    task_line: str | None = None
+    question: str | None = None
 
     @property
     def short_id(self) -> str:

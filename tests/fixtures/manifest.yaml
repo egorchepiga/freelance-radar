@@ -10,3 +10,4 @@ sources:
   cryptojobslist: cryptojobslist.rss
   habr: habr.rss
   tg-devopssre-jobs: telegram.html
+  gmail: gmail   # directory of .eml files

@@ -4,7 +4,9 @@
 #   RADAR_TELEGRAM_TOKEN, RADAR_TELEGRAM_CHAT_ID  - Telegram bot and your chat
 #   RADAR_USER_AGENT                              - overrides http.user_agent (put your contact here)
 #   RADAR_DB_PATH                                 - overrides database
-#   RADAR_LLM_MODEL                               - phase 2, LLM extraction
+#   RADAR_IMAP_USER, RADAR_IMAP_PASSWORD          - Gmail address and app password (IMAP, read-only)
+#   ANTHROPIC_API_KEY                             - optional LLM extraction (llm.enabled)
+#   RADAR_LLM_MODEL                               - overrides llm.model
 
 timezone: Europe/Athens
 # How far back a run looks. Leads seen in earlier runs are dropped as duplicates,
@@ -14,7 +16,7 @@ database: data/radar.db
 
 http:
   # Be honest about who you are; boards ask for a way to contact the operator.
-  user_agent: "freelance-radar/0.1 (+https://github.com/your-account/freelance-radar; contact: you@example.com)"
+  user_agent: "freelance-radar/0.2 (+https://github.com/your-account/freelance-radar; contact: you@example.com)"
   min_interval_s: 2.0          # per host; the code refuses anything below 2 s
   timeout_s: 20
   retries: 2
@@ -40,6 +42,28 @@ sources:
     type: telegram_web
     channel: DevOpsSRE_Jobs
     require_hashtag: "#вакансия"
+  - name: gmail
+    type: gmail
+    # Read-only IMAP (EXAMINE + BODY.PEEK): nothing is marked read, moved or deleted.
+    # Upwork and LinkedIn are never scraped; only the alerts they send end up here.
+    host: imap.gmail.com
+    label: Freelance/Leads          # every message under this label is one lead
+    senders:                        # platform alerts, searched in All Mail (Gmail from: syntax)
+      - jobs-noreply@linkedin.com
+      - upwork.com
+      - usebraintrust.com
+      - arc.dev
+      - malt.com
+      - malt.fr
+      - freelancermap.de
+      - freelancermap.com
+      - mercor.com
+      - turing.com
+      - toptal.com
+      - habr.com
+      - cryptojobslist.com
+      - web3.career
+    max_messages: 200
 
 fx:
   url: https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml
@@ -189,8 +213,47 @@ digest:
 
 telegram:
   enabled: false       # token and chat id come from the environment
+  buttons: true        # one message per top lead with status buttons (needs `radar bot`)
 
+# Optional: an LLM reads the posting text and fills what the regexes missed (rate,
+# hours, format, stack) plus a one-line "why it fits". It never drops or ranks a lead.
 llm:
-  enabled: false       # phase 2
-  model: claude-haiku-5-5
-  daily_token_limit: 200000
+  enabled: false
+  model: claude-haiku-5-5        # RADAR_LLM_MODEL overrides
+  daily_token_limit: 200000      # input + output tokens per day; above it: regex only
+  max_leads_per_run: 30          # only leads that passed the filters, best first
+  max_input_chars: 6000
+  max_output_tokens: 1024
+  price_input_per_mtok: 0.10     # USD per million tokens, for the cost stored in `runs`
+  price_output_per_mtok: 0.50
+
+# Reply drafts (Telegram "draft" button, `radar draft <id>`). Nothing is ever sent:
+# the text is for you to edit and post by hand. Every line here must be true.
+drafts:
+  signature: George
+  max_words: 120
+  employer_phrase: ""            # optional, e.g. "at Example Corp"; keep it out of git
+  default_experience: "keeping Kubernetes clusters patched and predictable on hardware we own"
+  experience:
+    - keywords: [K3S, Rancher, edge]
+      line: "a fleet of small K3S clusters at edge sites, managed from Rancher"
+    - keywords: [Salt, SaltStack, SUSE]
+      line: "node configuration and OS patching with Salt across on-prem hosts"
+    - keywords: [HAProxy, ingress, load balancer]
+      line: "HAProxy in front of on-prem clusters, with config changes rolled out without downtime"
+    - keywords: [Helm, GitLab CI, GitLab, ArgoCD]
+      line: "Helm charts and GitLab CI pipelines that deliver to on-prem clusters"
+  default_question: "What does the current setup look like, and what is hurting most right now?"
+
+# Fridays: skills clients asked for this week that are not in scoring.stack strong/medium.
+trends:
+  weekday: 4                     # Monday = 0
+  days: 7
+  top_n: 10
+  vocabulary: [Terraform, Pulumi, Crossplane, AWS, Azure, GCP, EKS, AKS, GKE, OpenShift,
+               Go, Python, Rust, Java, Node.js, PostgreSQL, MySQL, Redis, Kafka, RabbitMQ,
+               Elasticsearch, OpenSearch, Istio, Linkerd, Cilium, Envoy, Nginx, ArgoCD, Flux,
+               Vault, Consul, Nomad, Jenkins, GitHub Actions, CircleCI, Datadog, Grafana, Loki,
+               OpenTelemetry, Ceph, Longhorn, Packer, Karpenter, Backstage, eBPF, SOC 2,
+               ISO 27001, PCI DSS, FinOps, Solidity]
+  ignore: []

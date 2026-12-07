@@ -1,0 +1,20 @@
+# Example overlay: renders and validates as is. For your own cluster copy it to
+# deploy/overlays/home/ (git-ignored), edit config.yaml there (telegram.enabled,
+# llm.enabled, your user agent) and pin the image tag you built.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: freelance-radar
+
+resources:
+  - ../../base
+
+configMapGenerator:
+  - name: radar-config
+    files:
+      - config.yaml
+
+images:
+  - name: freelance-radar
+    newName: ghcr.io/your-account/freelance-radar
+    newTag: "0.2.0"

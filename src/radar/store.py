@@ -142,16 +142,69 @@ class Store:
         passed: int,
         dropped: int,
         source_stats: dict[str, dict[str, object]],
+        llm_tokens_in: int = 0,
+        llm_tokens_out: int = 0,
+        llm_cost_usd: float = 0.0,
     ) -> None:
         with self.conn:
             self.conn.execute(
                 """
                 UPDATE runs SET finished_at = ?, collected = ?, passed = ?, dropped = ?,
-                                source_stats = ?
+                                source_stats = ?, llm_tokens_in = ?, llm_tokens_out = ?,
+                                llm_cost_usd = ?
                 WHERE id = ?
                 """,
-                (_iso(now), collected, passed, dropped, json.dumps(source_stats), run_id),
+                (
+                    _iso(now),
+                    collected,
+                    passed,
+                    dropped,
+                    json.dumps(source_stats),
+                    llm_tokens_in,
+                    llm_tokens_out,
+                    round(llm_cost_usd, 6),
+                    run_id,
+                ),
             )
+
+    # --- LLM cache ----------------------------------------------------------------
+
+    def llm_cached(self, lead_id: str) -> tuple[str, str] | None:
+        """(model, extraction JSON) stored for a lead, if any."""
+        row = self.conn.execute(
+            "SELECT model, extraction FROM llm_cache WHERE lead_id = ?", (lead_id,)
+        ).fetchone()
+        return (str(row["model"]), str(row["extraction"])) if row else None
+
+    def llm_save(
+        self,
+        lead_id: str,
+        *,
+        model: str,
+        extraction: str,
+        tokens_in: int,
+        tokens_out: int,
+        cost_usd: float,
+        now: datetime,
+    ) -> None:
+        with self.conn:
+            self.conn.execute(
+                """
+                INSERT OR REPLACE INTO llm_cache
+                    (lead_id, model, extraction, tokens_in, tokens_out, cost_usd, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (lead_id, model, extraction, tokens_in, tokens_out, cost_usd, _iso(now)),
+            )
+
+    def llm_tokens_since(self, since: datetime) -> int:
+        """Input + output tokens spent on extractions created at or after ``since``."""
+        row = self.conn.execute(
+            "SELECT COALESCE(SUM(tokens_in + tokens_out), 0) AS n FROM llm_cache"
+            " WHERE created_at >= ?",
+            (_iso(since),),
+        ).fetchone()
+        return int(row["n"])
 
     # --- statuses ---------------------------------------------------------------
 
@@ -183,6 +236,24 @@ class Store:
         return Lead.model_validate_json(row["data"])
 
     # --- analytics --------------------------------------------------------------
+
+    def recent_leads(self, since: datetime) -> list[Lead]:
+        """Every lead first seen at or after ``since``, dropped ones included."""
+        rows = self.conn.execute(
+            "SELECT data FROM leads WHERE first_seen_at >= ? ORDER BY first_seen_at",
+            (_iso(since),),
+        ).fetchall()
+        return [Lead.model_validate_json(r["data"]) for r in rows]
+
+    def lead(self, prefix: str) -> Lead:
+        """A stored lead by id or id prefix (6+ characters)."""
+        lead_id = self.resolve_id(prefix)
+        row = self.conn.execute("SELECT data FROM leads WHERE id = ?", (lead_id,)).fetchone()
+        return Lead.model_validate_json(row["data"])
+
+    def status_of(self, lead_id: str) -> LeadStatus:
+        row = self.conn.execute("SELECT status FROM leads WHERE id = ?", (lead_id,)).fetchone()
+        return LeadStatus(row["status"]) if row else LeadStatus.NEW
 
     def funnel(self, days: int, now: datetime) -> dict[str, dict[str, int]]:
         """collected -> passed -> applied -> interview -> won, per source, for the window."""

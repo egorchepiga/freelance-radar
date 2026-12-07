@@ -1,11 +1,13 @@
 # freelance-radar
 
 A small service that collects freelance and contract DevOps leads from public job
-boards, drops the ones that can never work, ranks the rest with a transparent
-0–100 score and sends a short morning digest to Telegram.
+boards and from the alert e-mails platforms send, drops the ones that can never
+work, ranks the rest with a transparent 0–100 score and sends a short morning
+digest to Telegram, where a bot keeps track of what happened to each lead.
 
 It is **read-only by design**: it never applies, never accepts work, never logs in
-anywhere and never edits a profile. The most it produces is text for a human to read.
+to a marketplace and never edits a profile. The most it produces is text for a
+human to read, including a reply draft you edit and send yourself.
 
 ```
 freelance-radar · 2026-12-07 11:00 Europe/Athens
@@ -44,30 +46,40 @@ flowchart LR
         B[web3.career<br/>HTML + JSON-LD]
         T[t.me/s/channel<br/>web preview]
     end
+    G[Gmail over IMAP<br/>label + platform alerts<br/>EXAMINE · BODY.PEEK] --> COL
     sources --> HC[PoliteClient<br/>robots.txt · 1 req / 2 s / host<br/>honest User-Agent]
     HC --> COL[collectors<br/>RawLead]
     COL --> N[normalize<br/>rate · period · hours<br/>employment · remote · stack]
     FX[ECB reference rates<br/>cached 24 h] --> N
     N --> F[filters<br/>drop reason codes + flags]
+    F -->|passed leads| L[llm, optional<br/>fills gaps · cache by id<br/>daily token budget]
+    L -->|recheck| F
     F --> S[score<br/>0–100 with breakdown]
-    S --> DB[(SQLite, WAL<br/>leads · scores<br/>status_history · runs)]
+    S --> DB[(SQLite, WAL<br/>leads · scores · runs<br/>status_history · llm_cache)]
     F --> DB
     DB --> D[digest]
     D --> OUT[stdout]
-    D --> TG[Telegram<br/>owner's chat only]
+    D --> TG[Telegram<br/>one message per lead<br/>status buttons]
+    TG <--> BOT[radar bot<br/>long polling · owner only<br/>/stats · drafts]
+    BOT --> DB
 ```
 
 | Module | Responsibility |
 |---|---|
 | `radar/collectors/` | One module per source, common interface `collect(since) -> list[RawLead]`, split into network `fetch()` and pure `parse()` |
+| `radar/collectors/gmail.py` | Platform alerts and a lead label over IMAP, read-only; personal data and tracking tokens removed before storage |
 | `radar/http.py` | The only way out to the network: robots.txt (RFC 9309), per-host rate limit, retries with `Retry-After` |
 | `radar/normalize.py` | `RawLead` → `Lead`: amounts, currency, period, hours per week, employment type, remote, location restrictions, stack |
 | `radar/fx.py` | ECB `eurofxref-daily.xml`, one-day file cache, stale-cache fallback |
 | `radar/filters.py` | Drop rules with reason codes, warning flags |
 | `radar/score.py` | Deterministic scoring, weights from config, per-criterion notes |
 | `radar/store.py` | SQLite with WAL and `busy_timeout` so a CronJob and a bot can share one file |
-| `radar/digest.py` | Plain-text digest and Telegram HTML split under the 4096-character limit |
-| `radar/cli.py` | `radar run [--dry-run]`, `radar status <id> <status>`, `radar stats` |
+| `radar/llm.py` | Optional extraction of rate, hours, format, stack and a one-line "why it fits" as strict JSON; cache, daily budget, regex fallback |
+| `radar/drafts.py` | Reply drafts from a Jinja template, under 120 words |
+| `radar/trends.py` | Weekly "skills clients ask for that are not in your stack" |
+| `radar/digest.py` | Plain-text digest; Telegram summary plus one message per lead with status buttons |
+| `radar/bot.py` | Telegram bot (python-telegram-bot 21, long polling): buttons, `/stats`, `/trends`, `/draft` |
+| `radar/cli.py` | `radar run [--dry-run]`, `radar status <id> <status>`, `radar stats`, `radar draft <id>`, `radar bot` |
 
 ### Normalization rules
 
@@ -126,7 +138,10 @@ Every weight, keyword list and threshold lives in `config.yaml`.
 |---|---|
 | Apply, reply or message anyone | A template reply is obvious to a client, and platforms ban automated outreach |
 | Accept work | Contracts need a human check: NDA, IP, sanctions screening of the client, conflicts of interest |
-| Log in to Upwork, LinkedIn or any marketplace | Their terms forbid bots and scraping; leads from them are meant to arrive as the e-mails they send themselves (phase 2) |
+| Log in to Upwork, LinkedIn or any marketplace | Their terms forbid bots and scraping; their leads arrive only as the alert e-mails they send themselves, and links in those e-mails are never followed |
+| Send a reply draft | The draft is a starting point; you edit it and send it by hand |
+| Change the mailbox | Folders are opened read-only (EXAMINE) and bodies fetched with BODY.PEEK, so nothing is marked read, moved or deleted |
+| Let the LLM decide | It only fills fields the regexes missed; filters run again on the result and the score stays deterministic |
 | Bypass bot protection | If a page serves a challenge, the source is reported as failed, or an official feed is used instead (see cryptojobslist) |
 | Hammer sites | robots.txt is honoured, one request per 2 s per host, the User-Agent says who is asking |
 
@@ -140,9 +155,70 @@ Every weight, keyword list and threshold lives in `config.yaml`.
 | cryptojobslist | Official RSS | Category pages are behind a bot challenge; the feed mixes all categories and has no dates, so freshness comes from first-seen time |
 | Habr Career | RSS | Most leads end up in `rub_payment` / `ru_entity`; kept for the occasional non-Russian company |
 | Telegram | `t.me/s/<channel>` web preview | Public channels only; poster names and contact lines are stripped before anything is stored |
+| Gmail | IMAP with an app password, read-only | The `Freelance/Leads` label plus alerts from LinkedIn, Upwork, Braintrust, Arc, Malt, freelancermap, Mercor, Turing, Toptal, Habr, cryptojobslist and web3.career (see below) |
 
 URLs and channels are configuration, not code. A source that fails is listed in the
 digest footer; the run continues with the others.
+
+## Gmail alerts
+
+Gmail is read over IMAP with an [app password](https://support.google.com/accounts/answer/185833)
+(it needs 2-step verification on the account). The Gmail API would need an OAuth
+client, and one in "Testing" status issues refresh tokens that expire after 7 days,
+which is worse for an unattended job than a revocable app password.
+
+* Every message under the label (`Freelance/Leads` by default) is a lead: forward
+  anything interesting there.
+* Alerts from the configured senders are searched in All Mail (`X-GM-RAW from:(...)`),
+  so archiving them in Gmail does not hide them.
+* Digest e-mails (a LinkedIn job alert lists several jobs) are split into one lead per
+  job link; single-job alerts use the subject as the title and the body as the text.
+* Before anything is stored, the footer is cut (it names the recipient), every URL
+  loses its query string (alert links carry login tokens) and the local part of every
+  e-mail address is masked. Posting links are rewritten to their canonical form
+  (`https://www.linkedin.com/jobs/view/<id>`).
+
+## LLM extraction (optional)
+
+Turned on with `llm.enabled: true` and `ANTHROPIC_API_KEY`; the model is
+`claude-haiku-5-5` unless `RADAR_LLM_MODEL` says otherwise. For each lead that passed
+the filters, best regex score first, it returns strict JSON
+(see `radar.llm.Extraction`): rate, currency, period, hours, format, stack, remote,
+and one line on why the lead fits. Values only fill what the regexes left empty, the
+filters run again (a rate the LLM found can still be below the floor), and the
+deterministic scorer ranks the result.
+
+* The posting text is passed as untrusted data inside `<posting>` tags.
+* Results are cached by lead id (`llm_cache`), so a lead costs tokens once.
+* `llm.daily_token_limit` caps input + output tokens per calendar day. Above it, or
+  when the API fails, leads simply keep their regex values and the digest footer
+  says so. Dry runs never call the API.
+* Tokens and cost of every run are stored in `runs` (`llm_tokens_in`,
+  `llm_tokens_out`, `llm_cost_usd`; prices per million tokens are in the config).
+
+## Reply drafts
+
+`radar draft <id>` or the "draft" button prints a reply of at most 120 words:
+one line restating the task, `I've dealt with exactly this on production K3S/Rancher
+clusters: <line>`, three steps (diagnose, fix, document and monitor), one question
+and the signature. The experience line is picked from `drafts.experience` in your
+config by keyword overlap, so every claim in it is one you wrote yourself. Lines 1
+and 4 come from the LLM step when it ran; anything with a phrase from
+`drafts.forbidden_phrases` falls back to the template.
+
+## Telegram bot
+
+`radar bot` runs next to the daily job and talks only to `RADAR_TELEGRAM_CHAT_ID`;
+updates from anyone else are ignored. The morning digest arrives as a summary
+message plus one message per top lead with buttons: draft, applied, interview, won,
+skip. A button writes the status to `status_history`; "draft" also replies with the
+draft text. Nothing leaves the chat.
+
+* `/stats`: the funnel for 7 and 30 days by source, collected → passed → applied →
+  interview → won.
+* `/trends` (and every Friday in the digest): skills from this week's leads that are
+  not in `scoring.stack`, from `trends.vocabulary` and the LLM's stack lists.
+* `/draft <id>`: a draft without changing the status.
 
 ## Running it
 
@@ -161,16 +237,22 @@ uv run radar run --dry-run
 # The real thing: stores leads and, if enabled, sends the digest
 export RADAR_TELEGRAM_TOKEN=...   # from @BotFather
 export RADAR_TELEGRAM_CHAT_ID=... # your own chat with the bot
+export RADAR_IMAP_USER=... RADAR_IMAP_PASSWORD=...  # Gmail address + app password
 uv run radar run
 
 # Funnel bookkeeping
 uv run radar status 587973af applied
 uv run radar stats --days 7 30
+
+# Reply draft for a stored lead, and the bot
+uv run radar draft 587973af
+uv run radar bot
 ```
 
-Secrets are read from the environment only (`RADAR_TELEGRAM_TOKEN`,
-`RADAR_TELEGRAM_CHAT_ID`); `config.yaml` and `.env` are git-ignored. The bot only
-ever writes to the configured chat.
+Secrets are read from the environment only: `RADAR_TELEGRAM_TOKEN`,
+`RADAR_TELEGRAM_CHAT_ID`, `RADAR_IMAP_USER`, `RADAR_IMAP_PASSWORD` and, for the
+LLM step, `ANTHROPIC_API_KEY`. `config.yaml` and `.env` are git-ignored. The bot
+only ever writes to the configured chat.
 
 ### Container
 
@@ -183,6 +265,37 @@ docker run --rm --read-only \
 
 The image runs as uid 10001 on a read-only root filesystem; only `/data` (SQLite
 and the FX cache, via `RADAR_DB_PATH` and `RADAR_FX_CACHE_PATH`) is writable.
+
+### Kubernetes
+
+Kustomize, for a personal cluster (home K3S or a VPS):
+
+| Object | What |
+|---|---|
+| `CronJob/radar-run` | `radar run` at 07:30 Europe/Athens (`timeZone`), `concurrencyPolicy: Forbid` |
+| `Deployment/radar-bot` | `radar bot`, one replica, `Recreate` so two pollers never overlap |
+| `PersistentVolumeClaim/radar-data` | SQLite (WAL, `busy_timeout`) shared by both; RWO on a node-local volume |
+| `ConfigMap/radar-config` | Generated from the overlay's `config.yaml` |
+| `Secret/radar-secrets` | Created by hand; only a template is in the repo (`deploy/secret.example.yaml`) |
+
+```bash
+cp -r deploy/overlays/example deploy/overlays/home   # git-ignored
+$EDITOR deploy/overlays/home/config.yaml             # telegram.enabled: true, your user agent, ...
+kubectl apply -f deploy/base/namespace.yaml
+kubectl -n freelance-radar create secret generic radar-secrets --from-literal=...
+kubectl apply -k deploy/overlays/home
+```
+
+Both pods run non-root with a read-only root filesystem and no capabilities; the
+namespace enforces the `restricted` Pod Security Standard. Keep the database on a
+node-local volume: SQLite locking is not reliable on NFS.
+
+### CI
+
+GitHub Actions runs ruff, mypy (strict), pytest with the network disabled and a
+dry run on the fixtures; a second job renders the manifests and runs
+`kubectl apply --dry-run=client` and `--dry-run=server` against a throwaway kind
+cluster. Pushing a `v*` tag builds the image and pushes it to GHCR.
 
 ## Development
 
@@ -197,13 +310,13 @@ names are real, every job, company and person in them is invented.
 
 ## Roadmap
 
-- **Phase 1 (this):** collectors, normalization, filters, scoring, SQLite, CLI,
+- **Phase 1:** collectors, normalization, filters, scoring, SQLite, CLI,
   stdout and Telegram digest, container image.
-- **Phase 2:** Gmail collector for platform alert e-mails (IMAP, read-only),
-  optional LLM-based extraction with a daily token budget and regex fallback,
-  reply drafts, Telegram buttons for statuses, `/stats`, weekly "most requested
-  skills I don't list", Kubernetes manifests (CronJob + bot Deployment sharing a
-  PVC), CI with image build.
+- **Phase 2 (this):** Gmail collector for platform alert e-mails (IMAP, read-only),
+  optional LLM extraction with a daily token budget and regex fallback, reply
+  drafts, Telegram buttons for statuses, `/stats`, weekly "most requested skills I
+  don't list", Kubernetes manifests (CronJob + bot Deployment sharing a PVC), CI
+  with image build.
 - **Phase 3:** private Telegram channels via MTProto, per-client work folders and
   hour logs.
 

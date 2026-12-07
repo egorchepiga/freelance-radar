@@ -1,6 +1,6 @@
 [project]
 name = "freelance-radar"
-version = "0.1.0"
+version = "0.2.0"
 description = "Collects, filters and ranks freelance DevOps leads from public job boards. Read-only by design."
 readme = "README.md"
 license = "MIT"
@@ -12,10 +12,12 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "anthropic>=0.70",
     "feedparser>=6.0.11",
     "httpx>=0.28",
     "jinja2>=3.1",
     "pydantic>=2.9",
+    "python-telegram-bot>=21.6,<22",
     "pyyaml>=6.0.2",
     "selectolax>=0.3.27",
     "tzdata>=2026.6",

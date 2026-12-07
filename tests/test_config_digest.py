@@ -20,6 +20,7 @@ def test_example_config_is_valid_and_has_no_secrets() -> None:
     assert cfg.telegram.token is None and cfg.telegram.chat_id is None
     assert cfg.telegram.enabled is False and cfg.llm.enabled is False
     assert {s.name for s in cfg.sources} == {
+        "gmail",
         "remoteok",
         "weworkremotely",
         "web3career",

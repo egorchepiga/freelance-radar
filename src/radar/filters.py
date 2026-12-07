@@ -194,6 +194,22 @@ class LeadFilter:
 
     # --- entry point ------------------------------------------------------------
 
+    def recheck(self, lead: Lead) -> Lead:
+        """Run the drop rules again, except ``duplicate``, after fields were filled in."""
+        flags = self.flags(lead)
+        update: dict[str, object] = {
+            "flags": list(flags),
+            "flag_details": {f.value: d for f, d in flags.items()},
+        }
+        for reason, rule in self._rules:
+            if reason is DropReason.DUPLICATE:
+                continue
+            detail = rule(lead)
+            if detail is not None:
+                update |= {"drop_reason": reason, "drop_detail": f"{detail} (LLM extraction)"}
+                break
+        return lead.model_copy(update=update)
+
     def apply(self, lead: Lead) -> Lead:
         flags = self.flags(lead)
         update: dict[str, object] = {

@@ -20,7 +20,7 @@ class _Strict(BaseModel):
 
 
 class HttpConfig(_Strict):
-    user_agent: str = "freelance-radar/0.1 (+https://github.com/your-account/freelance-radar)"
+    user_agent: str = "freelance-radar/0.2 (+https://github.com/your-account/freelance-radar)"
     min_interval_s: float = Field(default=2.0, ge=2.0)
     timeout_s: float = 20.0
     retries: int = Field(default=2, ge=0, le=5)
@@ -68,13 +68,34 @@ class TelegramWebSource(_Source):
     require_hashtag: str | None = "#вакансия"
 
 
+class GmailSource(_Source):
+    """Platform alert e-mails over IMAP, read-only (``EXAMINE``, ``BODY.PEEK``).
+
+    Credentials come from the environment only: ``RADAR_IMAP_USER`` and
+    ``RADAR_IMAP_PASSWORD`` (a Google app password; needs 2-step verification).
+    """
+
+    type: Literal["gmail"]
+    host: str = "imap.gmail.com"
+    port: int = 993
+    user: str | None = None
+    password: SecretStr | None = None
+    # Gmail label exposed as an IMAP folder; every message in it is a lead.
+    label: str | None = "Freelance/Leads"
+    # Alert senders searched in All Mail (Gmail ``from:`` syntax, domain or address).
+    senders: list[str] = Field(default_factory=list)
+    max_messages: int = Field(default=200, ge=1, le=2000)
+    timeout_s: float = 30.0
+
+
 SourceConfig = Annotated[
     RemoteOKSource
     | RssSource
     | Web3CareerSource
     | CryptoJobsListSource
     | HabrSource
-    | TelegramWebSource,
+    | TelegramWebSource
+    | GmailSource,
     Field(discriminator="type"),
 ]
 
@@ -176,12 +197,64 @@ class TelegramConfig(_Strict):
     chat_id: str | None = None
     token: SecretStr | None = None
     api_base: str = "https://api.telegram.org"
+    # One message per top lead with status buttons (handled by `radar bot`).
+    buttons: bool = True
 
 
 class LlmConfig(_Strict):
+    """Optional extraction step. The key comes from ANTHROPIC_API_KEY."""
+
     enabled: bool = False
     model: str = "claude-haiku-5-5"
-    daily_token_limit: int = 200_000
+    # Input + output tokens per calendar day (config timezone), across runs.
+    daily_token_limit: int = Field(default=200_000, ge=0)
+    max_leads_per_run: int = Field(default=30, ge=0)
+    max_input_chars: int = Field(default=6000, ge=500)
+    max_output_tokens: int = Field(default=1024, ge=256)
+    timeout_s: float = 60.0
+    # USD per million tokens, used for the cost written to `runs`.
+    price_input_per_mtok: float = 0.10
+    price_output_per_mtok: float = 0.50
+
+
+class ExperienceLine(_Strict):
+    """A true sentence about your own work, chosen when its keywords match the lead."""
+
+    keywords: list[str]
+    line: str
+
+
+class DraftsConfig(_Strict):
+    max_words: int = Field(default=120, ge=40)
+    signature: str = "George"
+    # Optional neutral employer mention, e.g. "at Example Corp". Keep it out of git.
+    employer_phrase: str = ""
+    experience: list[ExperienceLine] = Field(default_factory=list)
+    default_experience: str = "running Kubernetes for workloads that cannot go down"
+    default_question: str = (
+        "What does the current setup look like, and what is hurting most right now?"
+    )
+    forbidden_phrases: list[str] = Field(
+        default_factory=lambda: [
+            "highly motivated",
+            "passionate",
+            "I am excited",
+            "I'm excited",
+            "dear hiring manager",
+            "to whom it may concern",
+        ]
+    )
+
+
+class TrendsConfig(_Strict):
+    """Weekly "what clients ask for that is not in my stack" block."""
+
+    weekday: int = Field(default=4, ge=0, le=6)  # Monday = 0, Friday = 4
+    days: int = 7
+    top_n: int = 10
+    vocabulary: list[str] = Field(default_factory=list)
+    # Skills to leave out besides the scoring stack (things you have but do not score).
+    ignore: list[str] = Field(default_factory=list)
 
 
 class Config(_Strict):
@@ -196,6 +269,8 @@ class Config(_Strict):
     digest: DigestConfig = Field(default_factory=DigestConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     llm: LlmConfig = Field(default_factory=LlmConfig)
+    drafts: DraftsConfig = Field(default_factory=DraftsConfig)
+    trends: TrendsConfig = Field(default_factory=TrendsConfig)
 
 
 ENV_PREFIX = "RADAR_"
@@ -222,6 +297,16 @@ def _apply_env(data: dict[str, object], env: dict[str, str]) -> dict[str, object
         section("fx")["cache_path"] = fx_cache
     if model := env.get(f"{ENV_PREFIX}LLM_MODEL"):
         section("llm")["model"] = model
+    imap_user = env.get(f"{ENV_PREFIX}IMAP_USER")
+    imap_password = env.get(f"{ENV_PREFIX}IMAP_PASSWORD")
+    sources = data.get("sources")
+    if (imap_user or imap_password) and isinstance(sources, list):
+        for source in sources:
+            if isinstance(source, dict) and source.get("type") == "gmail":
+                if imap_user:
+                    source["user"] = imap_user
+                if imap_password:
+                    source["password"] = imap_password
     return data
 
 

@@ -15,6 +15,9 @@ TOP {{ top|length }}
      ⚑ {% for f in lead.flags %}{{ f.value }} ({{ lead.flag_details.get(f.value, "") }}){% if not loop.last %} · {% endif %}{% endfor %}
 
 {% endif %}
+{% if lead.why_fit %}
+     💡 {{ lead.why_fit }}
+{% endif %}
      {{ lead.url or "no link" }}
 
 {% endfor %}
@@ -32,6 +35,12 @@ DROPPED BEFORE SCORING
 {% endfor %}
 
 {% endif %}
+{% if result.trends %}
+WHAT CLIENTS ASK FOR ({{ trend_days }} days, not in your stack)
+  {{ trends_line }}
+
+
+{% endif %}
 SOURCES
 {% for s in result.sources %}
 {{ "  ✗" if s.error else "  ✓" }} {{ "%-20s"|format(s.name) }} {{ ("FAILED: " ~ s.error) if s.error else (s.count ~ " leads") }}
@@ -39,5 +48,9 @@ SOURCES
 {% for w in result.warnings %}
   ! {{ w }}
 {% endfor %}
+{% if result.llm %}
+  {{ result.llm.summary }}
+{% endif %}
 
-Links point to the original postings (Remote OK, We Work Remotely, web3.career, cryptojobslist, Habr Career, Telegram).
+Links point to the original postings (Remote OK, We Work Remotely, web3.career, cryptojobslist, Habr Career, Telegram);
+LinkedIn and Upwork links come from the alert e-mails those platforms send.

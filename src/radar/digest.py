@@ -10,7 +10,9 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 
 from radar.config import Config
 from radar.models import DropReason, Lead, RatePeriod, ScoredLead
+from radar.notify.buttons import TelegramMessage, keyboard
 from radar.pipeline import RunResult
+from radar.store import FUNNEL_STAGES
 
 TELEGRAM_LIMIT = 4096
 _PERIOD_LABEL = {
@@ -100,6 +102,8 @@ def _context(result: RunResult, cfg: Config) -> dict[str, object]:
         "result": result,
         "top": top,
         "groups": drop_groups(result.dropped, cfg.digest.dropped_examples_per_reason),
+        "trend_days": cfg.trends.days,
+        "trends_line": " · ".join(f"{t.skill} {t.count}" for t in result.trends),
     }
 
 
@@ -122,3 +126,46 @@ def render_telegram(result: RunResult, cfg: Config) -> list[str]:
     if current.strip():
         messages.append(current)
     return messages
+
+
+def render_lead_html(item: ScoredLead, index: int) -> str:
+    return _env().get_template("lead.html.j2").render(item=item, index=index).strip()
+
+
+def render_telegram_messages(result: RunResult, cfg: Config) -> list[TelegramMessage]:
+    """With buttons: a summary message, then one message per top lead with status buttons.
+
+    Without buttons (``telegram.buttons: false``) this is the phase 1 digest.
+    """
+    if not cfg.telegram.buttons:
+        return [TelegramMessage(text) for text in render_telegram(result, cfg)]
+    context = _context(result, cfg)
+    header = _env().get_template("digest_header.html.j2").render(**context).strip()
+    messages = [TelegramMessage(header[:TELEGRAM_LIMIT])]
+    top: list[ScoredLead] = result.scored[: cfg.digest.top_n]
+    for index, item in enumerate(top, start=1):
+        text = render_lead_html(item, index)[:TELEGRAM_LIMIT]
+        messages.append(TelegramMessage(text, keyboard(item.lead.id)))
+    return messages
+
+
+_SHORT_STAGES = {"collected": "coll", "passed": "pass", "applied": "appl", "interview": "intv"}
+
+
+def funnel_table(funnel: dict[str, dict[str, int]], *, compact: bool = False) -> str:
+    """collected -> passed -> applied -> interview -> won, one row per source plus total.
+
+    ``compact`` fits a phone screen in Telegram's monospace block.
+    """
+    name_w, col_w = (14, 5) if compact else (18, 11)
+    labels = [_SHORT_STAGES.get(s, s) if compact else s for s in FUNNEL_STAGES]
+    lines = [f"{'source':<{name_w}}" + "".join(f"{label:>{col_w}}" for label in labels)]
+    totals = dict.fromkeys(FUNNEL_STAGES, 0)
+    for source, stages in sorted(funnel.items()):
+        lines.append(
+            f"{source[:name_w]:<{name_w}}" + "".join(f"{stages[s]:>{col_w}}" for s in FUNNEL_STAGES)
+        )
+        for s in FUNNEL_STAGES:
+            totals[s] += stages[s]
+    lines.append(f"{'total':<{name_w}}" + "".join(f"{totals[s]:>{col_w}}" for s in FUNNEL_STAGES))
+    return "\n".join(lines)

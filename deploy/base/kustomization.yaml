@@ -1,0 +1,25 @@
+# freelance-radar on a personal cluster (home K3S or a VPS).
+#
+# Base only: the config comes from an overlay (configMapGenerator), the Secret
+# `radar-secrets` is created by hand (see ../secret.example.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: freelance-radar
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: freelance-radar
+      app.kubernetes.io/part-of: freelance-radar
+    includeSelectors: false
+
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - cronjob.yaml
+  - bot.yaml
+
+images:
+  - name: freelance-radar
+    newName: ghcr.io/your-account/freelance-radar
+    newTag: "0.2.0"

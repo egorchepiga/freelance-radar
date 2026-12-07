@@ -1,0 +1,15 @@
+# SQLite database (WAL) and the FX cache, shared by the CronJob and the bot.
+#
+# ReadWriteOnce on a node-local volume (K3S local-path) pins both pods to the same
+# node, which is what SQLite needs: never put this database on NFS or another
+# network file system, its locking is not reliable there.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: radar-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

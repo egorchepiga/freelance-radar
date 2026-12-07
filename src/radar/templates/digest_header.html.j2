@@ -1,0 +1,20 @@
+<b>freelance-radar</b> · {{ when }}
+collected {{ result.collected }} · passed {{ result.scored|length }} · dropped {{ result.dropped|length }}
+{% if top %}Top {{ top|length }} below, each with status buttons.{% else %}No leads passed the filters.{% endif %}
+
+<b>Dropped</b>: {% for g in groups %}{{ g.reason.value }} {{ g.count }}{% if not loop.last %} · {% endif %}{% else %}none{% endfor %}
+
+<b>Sources</b>: {% for s in result.sources %}{% if s.error %}✗ {{ s.name }} ({{ s.error[:80] }}){% else %}✓ {{ s.name }} {{ s.count }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+{% if result.llm %}
+
+{{ result.llm.summary }}
+{% endif %}
+{% for w in result.warnings %}
+
+⚠ {{ w }}
+{% endfor %}
+{% if result.trends %}
+
+<b>What clients ask for</b> ({{ trend_days }} days, not in your stack):
+{% for t in result.trends %}{{ t.skill }} {{ t.count }}{% if not loop.last %} · {% endif %}{% endfor %}
+{% endif %}

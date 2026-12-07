@@ -8,6 +8,7 @@ collected {{ result.collected }} · passed {{ result.scored|length }} · dropped
 {{ lead.company or "company n/a" }} · {{ lead|rate }} · {{ lead|fmt }} · {{ lead|remote }}
 <i>rate {{ "%.0f"|format(b.rate.points) }} · stack {{ "%.0f"|format(b.stack.points) }} ({{ b.stack.note }}) · format {{ "%.0f"|format(b.format.points) }} · fresh {{ "%.0f"|format(b.freshness.points) }} · client {{ "%.0f"|format(b.client.points) }}</i>
 {% if lead.flags %}⚑ {{ lead.flags|map(attribute="value")|join(", ") }}
+{% endif %}{% if lead.why_fit %}💡 {{ lead.why_fit }}
 {% endif %}<code>{{ lead.short_id }}</code> · {{ lead.source }}
 {% endfor %}
 {% if not top %}
@@ -22,3 +23,8 @@ No leads passed the filters.
 
 ⚠ {{ w }}
 {% endfor %}
+{% if result.trends %}
+
+<b>What clients ask for</b> ({{ trend_days }} days, not in your stack):
+{% for t in result.trends %}{{ t.skill }} {{ t.count }}{% if not loop.last %} · {% endif %}{% endfor %}
+{% endif %}

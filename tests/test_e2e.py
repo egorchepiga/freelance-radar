@@ -52,12 +52,17 @@ def test_dry_run_prints_sorted_digest_with_breakdown_and_drops(
     ):
         assert reason in out
     assert "domain example-company.ru" in out
-    assert "telco_conflict" in out and "oncall_24_7" in out and "crypto_unclear_entity" in out
+    flags = {
+        f.value
+        for item in run(load_config(CONFIG), dry_run=True, fixtures=FIXTURES).scored
+        for f in item.lead.flags
+    }
+    assert {"telco_conflict", "oncall_24_7", "crypto_unclear_entity"} <= flags
     # A negated sanctions marker ("кроме РФ/РБ") must not drop the lead.
     assert "SRE / DevOps — Lakeside Fintech" in out
     # Personal data from the Telegram post never reaches the digest.
     assert "Test Publisher" not in out and "@example_hr" not in out
-    assert out.count("✓") == 6
+    assert out.count("✓") == 7
     assert not _isolated_env.exists(), "dry run must not create the database"
 
 

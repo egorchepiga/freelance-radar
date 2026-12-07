@@ -29,3 +29,8 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# Personal overlays (your config, image tag); only the example is tracked
+deploy/overlays/*
+!deploy/overlays/example/
+!deploy/overlays/example/config.yaml

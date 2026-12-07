@@ -1,0 +1,29 @@
+From: Sam Example <sam.example@example.org>
+To: Test User <test.user@example.com>
+Subject: Fwd: Retainer: on-prem Kubernetes support, 8-10 h/week
+Date: Sat, 05 Dec 2026 09:30:00 +0000
+Message-ID: <fwd-0003@mail.example.invalid>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Hi, passing this on - they asked me for a recommendation.
+
+---------- Forwarded message ---------
+From: Dana Client <dana.client@fjordbyte.example>
+Date: Fri, 4 Dec 2026 at 16:40
+Subject: Retainer: on-prem Kubernetes support, 8-10 h/week
+To: Sam Example <sam.example@example.org>
+
+Hello Sam,
+
+FjordByte AS runs three on-prem K3S clusters managed with Rancher and Salt. W=
+e are
+looking for a freelance platform engineer on a monthly retainer, 8-10 h/week,=
+ fully
+remote within the EU, to keep the clusters patched, review HAProxy changes an=
+d help
+the team with Helm charts. Budget is =E2=82=AC65/h, invoiced monthly (B2B).
+
+Best,
+Dana

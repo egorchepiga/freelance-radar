@@ -13,14 +13,17 @@ import yaml
 from pydantic import BaseModel
 
 from radar.collectors import FixtureFetcher, build_collectors
-from radar.config import Config, SourceConfig
+from radar.collectors.gmail import FixtureMailbox, Mailbox
+from radar.config import Config, GmailSource, SourceConfig
 from radar.filters import FilterState, LeadFilter, dedupe_key
 from radar.fx import FxProvider, Rates
 from radar.http import Fetcher, FetchError, PoliteClient
+from radar.llm import LlmClient, LlmExtractor, LlmStats, make_client
 from radar.models import Lead, RawLead, Score, ScoredLead
 from radar.normalize import normalize
 from radar.score import Scorer
 from radar.store import Store
+from radar.trends import Trend, missing_skills, window_start
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +52,8 @@ class RunResult:
     sources: list[SourceResult] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     run_id: int | None = None
+    llm: LlmStats | None = None
+    trends: list[Trend] = field(default_factory=list)
 
     @property
     def collected(self) -> int:
@@ -85,16 +90,23 @@ def _open_store(path: Path, dry_run: bool) -> Iterator[Store | None]:
 
 
 def _collect(
-    cfg: Config, fetcher_for: dict[str, Fetcher], since: datetime
+    cfg: Config,
+    fetcher_for: dict[str, Fetcher],
+    since: datetime,
+    mailbox_for: dict[str, Mailbox] | None = None,
 ) -> tuple[list[RawLead], list[SourceResult]]:
     raws: list[RawLead] = []
     results: list[SourceResult] = []
     sources = {s.name: s for s in cfg.sources}
+    mailboxes = mailbox_for or {}
 
     def pick(source: SourceConfig) -> Fetcher:
         return fetcher_for[source.name]
 
-    for collector in build_collectors(list(sources.values()), pick):
+    def pick_mailbox(source: SourceConfig) -> Mailbox | None:
+        return mailboxes.get(source.name)
+
+    for collector in build_collectors(list(sources.values()), pick, pick_mailbox):
         result = SourceResult(collector.name)
         try:
             found = collector.collect(since)
@@ -114,6 +126,8 @@ def run(
     dry_run: bool = False,
     fixtures: Path | None = None,
     now: datetime | None = None,
+    use_llm: bool = True,
+    llm_client: LlmClient | None = None,
 ) -> RunResult:
     manifest = load_manifest(fixtures) if fixtures else None
     if now is None:
@@ -123,12 +137,16 @@ def run(
 
     with PoliteClient(cfg.http) as client:
         fetchers: dict[str, Fetcher] = {}
+        mailboxes: dict[str, Mailbox] = {}
         for source in cfg.sources:
             if fixtures and manifest:
                 file = manifest.sources.get(source.name)
                 fetchers[source.name] = (
                     FixtureFetcher(fixtures / file) if file else _MissingFixture(source.name)
                 )
+                if isinstance(source, GmailSource):
+                    # A directory of saved .eml files; a missing one fails the source.
+                    mailboxes[source.name] = FixtureMailbox(fixtures / (file or "missing-gmail"))
             else:
                 fetchers[source.name] = client
         fx_fetcher: Fetcher = (
@@ -139,7 +157,7 @@ def run(
         if fx.warning:
             result.warnings.append(fx.warning)
 
-        raws, result.sources = _collect(cfg, fetchers, since)
+        raws, result.sources = _collect(cfg, fetchers, since, mailboxes)
 
     with _open_store(cfg.database, dry_run) as store:
         state = FilterState()
@@ -149,6 +167,7 @@ def run(
         scorer = Scorer(cfg.scoring, now=now)
 
         processed: list[tuple[Lead, str]] = []
+        passed: list[Lead] = []
         scores: dict[str, Score] = {}
         for raw in raws:
             try:
@@ -157,6 +176,28 @@ def run(
                 log.warning("lead skipped (%s): %s: %s", raw.source, type(exc).__name__, exc)
                 continue
             processed.append((lead, dedupe_key(lead)))
+            if lead.dropped:
+                result.dropped.append(lead)
+            else:
+                passed.append(lead)
+
+        if cfg.llm.enabled and use_llm and passed:
+            # Dry runs and fixture runs never spend tokens unless a client is injected.
+            llm = llm_client
+            if llm is None and not dry_run and fixtures is None:
+                llm = make_client(cfg.llm)
+            extractor = LlmExtractor(cfg, llm, store, rates, now=now, allow_calls=not dry_run)
+            # Best regex score first, so a tight budget goes to the leads that matter.
+            ranked = sorted(passed, key=lambda item: scorer.score(item).total, reverse=True)
+            final = {i: lead_filter.recheck(e) for i, e in extractor.enrich(ranked).items()}
+            passed = [final.get(lead.id, lead) for lead in passed]
+            processed = [
+                (lead if lead.dropped else final.get(lead.id, lead), key) for lead, key in processed
+            ]
+            result.llm = extractor.stats
+            result.warnings.extend(extractor.stats.notes)
+
+        for lead in passed:
             if lead.dropped:
                 result.dropped.append(lead)
                 continue
@@ -181,6 +222,18 @@ def run(
                 passed=len(result.scored),
                 dropped=len(result.dropped),
                 source_stats={s.name: {"count": s.count, "error": s.error} for s in result.sources},
+                llm_tokens_in=result.llm.tokens_in if result.llm else 0,
+                llm_tokens_out=result.llm.tokens_out if result.llm else 0,
+                llm_cost_usd=result.llm.cost_usd if result.llm else 0.0,
             )
             result.run_id = run_id
     return result
+
+
+def weekly_trends(cfg: Config, result: RunResult) -> list[Trend]:
+    """Skills asked for in the trend window: stored leads plus this run's (dry runs too)."""
+    leads: list[Lead] = [*(s.lead for s in result.scored), *result.dropped]
+    if cfg.database.exists():
+        with Store(cfg.database, read_only=True) as store:
+            leads = [*store.recent_leads(window_start(result.now, cfg)), *leads]
+    return missing_skills(leads, cfg)

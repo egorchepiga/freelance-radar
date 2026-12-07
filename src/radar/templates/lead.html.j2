@@ -1,0 +1,10 @@
+{% set lead = item.lead %}
+{% set b = item.score.breakdown %}
+<b>{{ index }}. [{{ "%.0f"|format(item.score.total) }}] {% if lead.url %}<a href="{{ lead.url }}">{{ lead.title }}</a>{% else %}{{ lead.title }}{% endif %}</b>
+{{ lead.company or "company n/a" }} · {{ lead|rate }} · {{ lead|fmt }} · {{ lead|remote }}
+<i>rate {{ "%.0f"|format(b.rate.points) }} · stack {{ "%.0f"|format(b.stack.points) }} ({{ b.stack.note }}) · format {{ "%.0f"|format(b.format.points) }} · fresh {{ "%.0f"|format(b.freshness.points) }} · client {{ "%.0f"|format(b.client.points) }}</i>
+{% if lead.flags %}⚑ {{ lead.flags|map(attribute="value")|join(", ") }}
+{% endif %}
+{% if lead.why_fit %}💡 {{ lead.why_fit }}
+{% endif %}
+<code>{{ lead.short_id }}</code> · {{ lead.source }}

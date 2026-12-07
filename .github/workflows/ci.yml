@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.3"
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: ruff
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: mypy (strict)
+        run: uv run mypy
+      - name: pytest (network disabled)
+        run: uv run pytest
+      - name: dry run on fixtures
+        run: uv run radar -c config.example.yaml run --dry-run --fixtures tests/fixtures
+
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: render
+        run: kubectl kustomize deploy/overlays/example > rendered.yaml
+      # A throwaway kind cluster gives kubectl the API discovery it needs; server-side
+      # dry run also checks the schema and the namespace's restricted pod security.
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: radar-ci
+      - name: kubectl apply --dry-run=client
+        run: kubectl apply --dry-run=client -k deploy/overlays/example
+      - name: kubectl apply --dry-run=server
+        run: |
+          # Namespaced objects need their namespace to exist for a server-side dry run.
+          kubectl apply -f deploy/base/namespace.yaml
+          kubectl apply --dry-run=server -k deploy/overlays/example

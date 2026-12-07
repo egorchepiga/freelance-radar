@@ -36,11 +36,11 @@ def test_schema_and_pragmas(tmp_path: Path) -> None:
     with Store(tmp_path / "r.db") as store:
         assert store.conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert store.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 10_000
-        assert store.conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert store.conn.execute("PRAGMA user_version").fetchone()[0] == 2
         tables = {r[0] for r in store.conn.execute("SELECT name FROM sqlite_master")}
-        assert {"leads", "scores", "status_history", "runs"} <= tables
+        assert {"leads", "scores", "status_history", "runs", "llm_cache"} <= tables
     with Store(tmp_path / "r.db") as again:  # re-opening does not re-run migrations
-        assert again.conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert again.conn.execute("PRAGMA user_version").fetchone()[0] == 2
 
 
 def test_save_is_idempotent_and_updates_last_seen(tmp_path: Path) -> None:

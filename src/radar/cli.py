@@ -13,12 +13,14 @@ from pydantic import ValidationError
 
 from radar import __version__
 from radar.config import Config, load_config
-from radar.digest import render_telegram, render_text
+from radar.digest import funnel_table, render_telegram_messages, render_text
+from radar.drafts import render_draft
 from radar.http import PoliteClient
 from radar.models import LeadStatus
 from radar.notify.telegram import TelegramError, TelegramNotifier
-from radar.pipeline import run
-from radar.store import FUNNEL_STAGES, LeadNotFoundError, Store
+from radar.pipeline import run, weekly_trends
+from radar.store import LeadNotFoundError, Store
+from radar.trends import is_trend_day
 
 log = logging.getLogger("radar")
 
@@ -58,6 +60,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     p_run.add_argument("--now", help="ISO timestamp to use as 'now' (default: real time)")
     p_run.add_argument("--no-telegram", action="store_true", help="skip Telegram even if enabled")
+    p_run.add_argument("--no-llm", action="store_true", help="skip the LLM step even if enabled")
+    p_run.add_argument(
+        "--trends", action="store_true", help="add the weekly skills block whatever the weekday"
+    )
 
     p_status = sub.add_parser("status", help="set a lead's status")
     p_status.add_argument("lead_id", help="lead id or its first 6+ characters")
@@ -66,6 +72,11 @@ def _parser() -> argparse.ArgumentParser:
 
     p_stats = sub.add_parser("stats", help="funnel per source for the last N days")
     p_stats.add_argument("--days", type=int, nargs="+", default=[7, 30])
+
+    p_draft = sub.add_parser("draft", help="print a reply draft for a lead (sends nothing)")
+    p_draft.add_argument("lead_id", help="lead id or its first 6+ characters")
+
+    sub.add_parser("bot", help="run the Telegram bot (long polling, owner's chat only)")
     return parser
 
 
@@ -73,7 +84,11 @@ def _cmd_run(args: argparse.Namespace, cfg: Config) -> int:
     now = datetime.fromisoformat(args.now) if args.now else None
     if now is not None and now.tzinfo is None:
         now = now.replace(tzinfo=UTC)
-    result = run(cfg, dry_run=args.dry_run, fixtures=args.fixtures, now=now)
+    result = run(
+        cfg, dry_run=args.dry_run, fixtures=args.fixtures, now=now, use_llm=not args.no_llm
+    )
+    if args.trends or is_trend_day(result.now, cfg):
+        result.trends = weekly_trends(cfg, result)
     sys.stdout.write(render_text(result, cfg))
 
     code = EXIT_ALL_SOURCES_FAILED if result.all_sources_failed else EXIT_OK
@@ -81,7 +96,7 @@ def _cmd_run(args: argparse.Namespace, cfg: Config) -> int:
         return code
     try:
         with PoliteClient(cfg.http) as client:
-            TelegramNotifier(cfg.telegram, client).send(render_telegram(result, cfg))
+            TelegramNotifier(cfg.telegram, client).send(render_telegram_messages(result, cfg))
     except TelegramError as exc:
         log.error("digest not delivered to Telegram: %s", exc)
         return code or EXIT_NOTIFY_FAILED
@@ -105,16 +120,31 @@ def _cmd_stats(args: argparse.Namespace, cfg: Config) -> int:
     now = datetime.now(UTC)
     with Store(cfg.database) as store:
         for days in args.days:
-            funnel = store.funnel(days, now)
             print(f"\nLast {days} days")
-            header = f"  {'source':<16}" + "".join(f"{s:>11}" for s in FUNNEL_STAGES)
-            print(header)
-            totals = dict.fromkeys(FUNNEL_STAGES, 0)
-            for source, stages in sorted(funnel.items()):
-                print(f"  {source:<16}" + "".join(f"{stages[s]:>11}" for s in FUNNEL_STAGES))
-                for s in FUNNEL_STAGES:
-                    totals[s] += stages[s]
-            print(f"  {'total':<16}" + "".join(f"{totals[s]:>11}" for s in FUNNEL_STAGES))
+            for line in funnel_table(store.funnel(days, now)).splitlines():
+                print(f"  {line}")
+    return EXIT_OK
+
+
+def _cmd_draft(args: argparse.Namespace, cfg: Config) -> int:
+    with Store(cfg.database) as store:
+        try:
+            lead = store.lead(args.lead_id)
+        except LeadNotFoundError as exc:
+            log.error("%s", exc)
+            return EXIT_USAGE
+    print(render_draft(lead, cfg.drafts))
+    return EXIT_OK
+
+
+def _cmd_bot(args: argparse.Namespace, cfg: Config) -> int:
+    from radar.bot import run_bot  # python-telegram-bot is only needed here
+
+    try:
+        run_bot(cfg)
+    except ValueError as exc:
+        log.error("%s", exc)
+        return EXIT_USAGE
     return EXIT_OK
 
 
@@ -140,7 +170,13 @@ def main(argv: list[str] | None = None) -> int:
         log.error("invalid config %s: %s", args.config, exc)
         return EXIT_USAGE
 
-    handlers = {"run": _cmd_run, "status": _cmd_status, "stats": _cmd_stats}
+    handlers = {
+        "run": _cmd_run,
+        "status": _cmd_status,
+        "stats": _cmd_stats,
+        "draft": _cmd_draft,
+        "bot": _cmd_bot,
+    }
     return handlers[args.command](args, cfg)
 
 
